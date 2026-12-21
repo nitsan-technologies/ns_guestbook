@@ -2,6 +2,7 @@
 
 namespace Nitsan\NsGuestbook\Domain\Model;
 
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Extbase\DomainObject\AbstractEntity;
 
 /***************************************************************
@@ -180,7 +181,7 @@ class Nsguestbook extends AbstractEntity
      */
     public function getWebsite(): string
     {
-        return $this->website;
+        return $this->sanitizeWebsiteUrl($this->website);
     }
 
     /**
@@ -191,7 +192,36 @@ class Nsguestbook extends AbstractEntity
      */
     public function setWebsite(string $website): void
     {
-        $this->website = $website;
+        $this->website = $this->sanitizeWebsiteUrl($website);
+    }
+
+    /**
+     * Allow only http/https website URLs to prevent javascript: XSS in href attributes.
+     */
+    protected function sanitizeWebsiteUrl(string $website): string
+    {
+        $website = trim($website);
+        if ($website === '') {
+            return '';
+        }
+
+        if (!preg_match('#^https?://#i', $website)) {
+            if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $website)) {
+                return '';
+            }
+            $website = 'https://' . $website;
+        }
+
+        if (!GeneralUtility::isValidUrl($website)) {
+            return '';
+        }
+
+        $scheme = strtolower((string)parse_url($website, PHP_URL_SCHEME));
+        if (!in_array($scheme, ['http', 'https'], true)) {
+            return '';
+        }
+
+        return $website;
     }
 
     /**

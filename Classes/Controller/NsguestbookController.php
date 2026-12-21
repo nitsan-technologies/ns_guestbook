@@ -19,6 +19,8 @@ use TYPO3\CMS\Core\Utility\VersionNumberUtility;
 use TYPO3\CMS\Core\View\ViewFactoryInterface;
 use TYPO3\CMS\Core\View\ViewFactoryData;
 use TYPO3\CMS\Core\Mail\MailerInterface;
+use TYPO3\CMS\Core\Html\SanitizerBuilderFactory;
+use TYPO3\CMS\Core\Html\SanitizerInitiator;
 
 /***************************************************************
  *
@@ -154,7 +156,7 @@ class NsguestbookController extends ActionController
                 'ns_guestbook'
             );
             $this->addFlashMessage($checkcaptchamsg, '', ContextualFeedbackSeverity::ERROR);
-            return $this->redirect('new', 'Nsguestbook', 'ns_guestbook', $_REQUEST);
+            return $this->redirect('new');
         } else {
             $secretkey = $settings['secretkey'] ?? $site->getSettings()->get('ns_guestbook.secretkey');
             $response = json_decode(
@@ -185,7 +187,7 @@ class NsguestbookController extends ActionController
                         $this->addFlashMessage($mailfrmt, '', ContextualFeedbackSeverity::ERROR);
                     }
 
-                    return $this->redirect('new', 'Nsguestbook', 'ns_guestbook', $_REQUEST);
+                    return $this->redirect('new');
                 }
 
                 if ($mailerror == 1) {
@@ -194,7 +196,7 @@ class NsguestbookController extends ActionController
                         'ns_guestbook'
                     );
                     $this->addFlashMessage($mailfrmt, '', ContextualFeedbackSeverity::ERROR);
-                    return $this->redirect('new', 'Nsguestbook', 'ns_guestbook', $_REQUEST);
+                    return $this->redirect('new');
                 }
 
                 $thanksmsg = LocalizationUtility::translate(
@@ -207,6 +209,9 @@ class NsguestbookController extends ActionController
                 } else {
                     $newNsguestbook->setHidden('1');
                 }
+
+                $newNsguestbook->setMessage($this->sanitizeMessageHtml($newNsguestbook->getMessage()));
+
                 $this->nsguestbookRepository->add($newNsguestbook);
 
                 // Username and mail
@@ -227,13 +232,18 @@ class NsguestbookController extends ActionController
             
                     $confirmationVariables = ['guest' => $confirmationContent];
             
-                    if(filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
+                    if (filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
+                        $replyTo = [];
+                        if (GeneralUtility::validEmail($newNsguestbook->getEmail())) {
+                            $replyTo = [$newNsguestbook->getEmail() => $newNsguestbook->getName()];
+                        }
                         $this->sendTemplateEmail(
-                            [$adminEmail => $adminName],  // Recipient: Admin
-                            [$newNsguestbook->getEmail() => $newNsguestbook->getName()], // Sender: Guestbook User
+                            [$adminEmail => $adminName],
+                            [$adminEmail => $adminName],
                             $emailSubject,
                             'MailTemplate',
-                            $confirmationVariables
+                            $confirmationVariables,
+                            $replyTo
                         );
                     }
                 }
@@ -248,13 +258,15 @@ class NsguestbookController extends ActionController
      * @param string $subject subject of the email
      * @param string $templateName template name (UpperCamelCase)
      * @param array $variables variables to be passed to the Fluid view
+     * @param array $replyTo reply-to addresses in the format array('address@domain.tld' => 'Name')
      */
     protected function sendTemplateEmail(
         array  $recipient,
         array  $sender,
         string $subject,
         string $templateName,
-        array  $variables = []
+        array  $variables = [],
+        array  $replyTo = []
     ): bool {
         $versionNumber =  VersionNumberUtility::convertVersionStringToArray(VersionNumberUtility::getCurrentTypo3Version());
         if ($versionNumber['version_main'] == '12') {
@@ -305,8 +317,30 @@ class NsguestbookController extends ActionController
                 ->setSubject($subject)
                 ->html($emailBody);
 
+        if ($replyTo !== []) {
+            $message->setReplyTo($replyTo);
+        }
+
         $mailer = GeneralUtility::makeInstance(MailerInterface::class);
         $mailer->send($message);
         return true;
+    }
+
+    /**
+     * Sanitize guestbook message HTML before persistence.
+     */
+    protected function sanitizeMessageHtml(string $message): string
+    {
+        if ($message === '') {
+            return '';
+        }
+
+        $factory = GeneralUtility::makeInstance(SanitizerBuilderFactory::class);
+        $sanitizer = $factory->build('default')->build();
+
+        return $sanitizer->sanitize(
+            $message,
+            GeneralUtility::makeInstance(SanitizerInitiator::class, self::class)
+        );
     }
 }

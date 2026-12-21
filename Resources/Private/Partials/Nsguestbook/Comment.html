@@ -30,19 +30,22 @@
         </div>
 
         <div class="comment-content">
-            <f:format.raw>{nsguestbook.message}</f:format.raw>
+            <f:format.html>{nsguestbook.message}</f:format.html>
 
             <f:if condition="{nsguestbook.city}">
-              <f:format.html> <f:translate key="tx_nsguestbook_domain_model_nsguestbook.city" /> : {nsguestbook.city}</f:format.html>
+              <p><f:translate key="tx_nsguestbook_domain_model_nsguestbook.city" /> : {nsguestbook.city}</p>
             </f:if>
 
             <f:if condition="{nsguestbook.email}">
-              <f:format.html> <f:translate key="tx_nsguestbook_domain_model_nsguestbook.email" /> : <a href="mailto:{nsguestbook.email}"> {nsguestbook.email}</a></f:format.html>
+              <p><f:translate key="tx_nsguestbook_domain_model_nsguestbook.email" /> : <a href="mailto:{nsguestbook.email}">{nsguestbook.email}</a></p>
             </f:if>
 
             <f:if condition="{nsguestbook.website}">
-              <f:format.html> <f:translate key="tx_nsguestbook_domain_model_nsguestbook.website" /> : <a target="_blank" href="{nsguestbook.website}"> {nsguestbook.website}</a></f:format.html>
-            </f:if>          
+              <p>
+                <f:translate key="tx_nsguestbook_domain_model_nsguestbook.website" /> :
+                <f:link.external uri="{nsguestbook.website}" target="_blank" rel="noopener noreferrer">{nsguestbook.website}</f:link.external>
+              </p>
+            </f:if>
         </div>
     </div>
 </div>
