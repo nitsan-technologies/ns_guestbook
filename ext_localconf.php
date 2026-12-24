@@ -14,7 +14,7 @@ ExtensionUtility::configurePlugin(
     ],
     // non-cacheable actions
     [
-        NsguestbookController::class => 'create',
+        NsguestbookController::class => 'new,create',
     ],
     ExtensionUtility::PLUGIN_TYPE_CONTENT_ELEMENT,
 );

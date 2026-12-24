@@ -19,6 +19,9 @@ use TYPO3\CMS\Core\Utility\VersionNumberUtility;
 use TYPO3\CMS\Core\View\ViewFactoryInterface;
 use TYPO3\CMS\Core\View\ViewFactoryData;
 use TYPO3\CMS\Core\Mail\MailerInterface;
+use TYPO3\CMS\Core\Log\LogManager;
+use Symfony\Component\Mime\Address;
+use TYPO3\CMS\Extbase\Http\ForwardResponse;
 
 /***************************************************************
  *
@@ -98,6 +101,18 @@ class NsguestbookController extends ActionController
     public function newAction(): ResponseInterface
     {
         $request = $this->request->getQueryParams()['tx_nsguestbook_form'] ?? null;
+        $submittedValues = $request['newNsguestbook'] ?? [];
+        // Values forwarded from createAction after a validation error
+        if ($this->request->hasArgument('nsguestbookdata')) {
+            $forwardedValues = $this->request->getArgument('nsguestbookdata');
+            if (is_array($forwardedValues)) {
+                $submittedValues = $forwardedValues;
+            }
+        }
+        if (!is_array($submittedValues)) {
+            $submittedValues = [];
+        }
+        $request = ['newNsguestbook' => $submittedValues];
         if($this->settings['captcha'] == '0') {
             $versionNumber =  VersionNumberUtility::convertVersionStringToArray(VersionNumberUtility::getCurrentTypo3Version());
             if ($versionNumber['version_main'] <= '13') {
@@ -154,7 +169,7 @@ class NsguestbookController extends ActionController
                 'ns_guestbook'
             );
             $this->addFlashMessage($checkcaptchamsg, '', ContextualFeedbackSeverity::ERROR);
-            return $this->redirect('new', 'Nsguestbook', 'ns_guestbook', $_REQUEST);
+            return $this->forwardToNewForm($newNsguestbook);
         } else {
             $secretkey = $settings['secretkey'] ?? $site->getSettings()->get('ns_guestbook.secretkey');
             $response = json_decode(
@@ -167,6 +182,7 @@ class NsguestbookController extends ActionController
                     'ns_guestbook'
                 );
                 $this->addFlashMessage($wrongcaptcha, '', ContextualFeedbackSeverity::ERROR);
+                return $this->forwardToNewForm($newNsguestbook);
             } else {
                 if ($error == 1) {
                     $requireFields = LocalizationUtility::translate(
@@ -185,7 +201,7 @@ class NsguestbookController extends ActionController
                         $this->addFlashMessage($mailfrmt, '', ContextualFeedbackSeverity::ERROR);
                     }
 
-                    return $this->redirect('new', 'Nsguestbook', 'ns_guestbook', $_REQUEST);
+                    return $this->forwardToNewForm($newNsguestbook);
                 }
 
                 if ($mailerror == 1) {
@@ -194,7 +210,7 @@ class NsguestbookController extends ActionController
                         'ns_guestbook'
                     );
                     $this->addFlashMessage($mailfrmt, '', ContextualFeedbackSeverity::ERROR);
-                    return $this->redirect('new', 'Nsguestbook', 'ns_guestbook', $_REQUEST);
+                    return $this->forwardToNewForm($newNsguestbook);
                 }
 
                 $thanksmsg = LocalizationUtility::translate(
@@ -240,6 +256,23 @@ class NsguestbookController extends ActionController
             }
         }
         return $this->redirect('new');
+    }
+
+    /**
+     * Re-display the form via an internal forward, keeping the submitted values
+     * and the flash message without putting the values into the URL.
+     */
+    protected function forwardToNewForm(Nsguestbook $newNsguestbook): ResponseInterface
+    {
+        return (new ForwardResponse('new'))->withArguments([
+            'nsguestbookdata' => [
+                'name' => $newNsguestbook->getName(),
+                'email' => $newNsguestbook->getEmail(),
+                'website' => $newNsguestbook->getWebsite(),
+                'city' => $newNsguestbook->getCity(),
+                'message' => $newNsguestbook->getMessage(),
+            ],
+        ]);
     }
 
     /**
@@ -300,13 +333,32 @@ class NsguestbookController extends ActionController
         /** @var $message MailMessage */
         $message = GeneralUtility::makeInstance(MailMessage::class);
     
-        $message->setTo($recipient)
-                ->setFrom($sender)
-                ->setSubject($subject)
-                ->html($emailBody);
+        try {
+            $message->setTo($recipient)
+                    ->setSubject($subject)
+                    ->html($emailBody);
 
-        $mailer = GeneralUtility::makeInstance(MailerInterface::class);
-        $mailer->send($message);
+            // Build the From addresses directly so that special characters (<, >, ")
+            // in the display name are not parsed as part of the email address.
+            foreach ($sender as $email => $name) {
+                if (is_numeric($email) || ctype_digit($email)) {
+                    $message->addFrom(Address::create($name));
+                } else {
+                    $message->addFrom(new Address((string)$email, (string)$name));
+                }
+            }
+
+            $mailer = GeneralUtility::makeInstance(MailerInterface::class);
+            $mailer->send($message);
+        } catch (\Throwable $e) {
+            // A failing notification mail must not break the form submission
+            // or prevent the already queued guestbook entry from being saved.
+            GeneralUtility::makeInstance(LogManager::class)->getLogger(__CLASS__)->error(
+                'Could not send guestbook notification email: ' . $e->getMessage(),
+                ['exception' => $e]
+            );
+            return false;
+        }
         return true;
     }
 }

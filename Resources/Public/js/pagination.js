@@ -51,6 +51,9 @@ if (guestbook.length) {
 }
 document.addEventListener('DOMContentLoaded', function() {
     const form = document.getElementById('guestbookForm');
+    if (!form) {
+        return;
+    }
     form.addEventListener('submit', function(event) {
             // Find the submit button by class name
             const submitButton = form.querySelector('.ns-btn.submit');

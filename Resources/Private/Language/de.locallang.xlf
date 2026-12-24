@@ -187,6 +187,9 @@
 			<trans-unit id="require">
 				<target>* Diese Felder müssen ausgefüllt werden.</target>
 			</trans-unit>
+			<trans-unit id="CommentsandResponses">
+				<target>Kommentare und Antworten</target>
+			</trans-unit>
 		</body>
 	</file>
 </xliff>
