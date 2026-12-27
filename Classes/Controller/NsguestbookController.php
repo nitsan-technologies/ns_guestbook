@@ -16,8 +16,6 @@ use TYPO3\CMS\Extbase\Configuration\ConfigurationManagerInterface;
 use TYPO3\CMS\Extbase\Mvc\Controller\ActionController;
 use TYPO3\CMS\Core\Page\PageRenderer;
 use TYPO3\CMS\Core\Utility\VersionNumberUtility;
-use TYPO3\CMS\Core\View\ViewFactoryInterface;
-use TYPO3\CMS\Core\View\ViewFactoryData;
 use TYPO3\CMS\Core\Mail\MailerInterface;
 
 /***************************************************************
@@ -274,28 +272,9 @@ class NsguestbookController extends ActionController
         
             $emailBody = $emailView->render();
         } else {
-            $site = $this->request->getAttribute('site') ?? [];
-            $viewFactory = GeneralUtility::makeInstance(ViewFactoryInterface::class);
-        
-            $frameworkConfiguration = $this->configurationManager->getConfiguration(
-                ConfigurationManagerInterface::CONFIGURATION_TYPE_FRAMEWORK
-            );
-
-            if ($site->getSets()) {
-                $templateRootPaths['0'] = $site->getSettings()->get('ns_guestbook.templateRootPath');
-            } else {
-                $templateRootPaths = $frameworkConfiguration['view']['templateRootPaths'];
-            }
-
-            $viewFactoryData = new ViewFactoryData(
-                request: $this->request,
-                templateRootPaths: $templateRootPaths,
-            );
-
-            $emailView = $viewFactory->create($viewFactoryData);
-            $emailView->assignMultiple($variables);
-
-            $emailBody = $emailView->render('Email/' . $templateName);
+            // Extbase has already set all template paths in this view, including the default one of the extension
+            $this->view->assignMultiple($variables);
+            $emailBody = $this->view->render('Email/' . $templateName);
         }
         /** @var $message MailMessage */
         $message = GeneralUtility::makeInstance(MailMessage::class);
