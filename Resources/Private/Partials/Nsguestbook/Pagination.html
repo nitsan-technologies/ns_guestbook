@@ -39,7 +39,7 @@
             <f:if condition="{pagination.hasMorePages}">
                 <li>…</li>
             </f:if>
-            <f:if condition="{pagination.nextPageNumber} <= {pagination.lastPageNumber}">
+            <f:if condition="{pagination.nextPageNumber} && {pagination.nextPageNumber} <= {pagination.lastPageNumber}">
                 <f:then>
                     <li class="page-item next">
                         <a  class="page-link paginate" href="{f:uri.action(action:actionName, pageType:1698920884, arguments:{currentPage: pagination.nextPageNumber})}" title="{f:translate(key:'pagination.next')}">Next</a>
